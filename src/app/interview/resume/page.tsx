@@ -110,7 +110,9 @@ export default function ResumePage() {
           <div className="flex flex-col items-center gap-2">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-sm text-muted-foreground">{statusText}</p>
-            <p className="text-xs text-muted-foreground">解析+AI分析约需 5-10 秒</p>
+            <p className="text-xs text-muted-foreground">
+              解析 + AI 分析约需 30-60 秒，请勿关闭页面
+            </p>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2">
