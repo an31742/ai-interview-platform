@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useInterviewStore } from "@/store/interview-store";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import type { InterviewSessionDTO } from "@/types/interview";
 import {
   MessageSquare,
   User,
@@ -19,27 +20,70 @@ import {
 
 export default function MockInterviewPage() {
   const router = useRouter();
-  const { sessions, resumes, createSession } = useInterviewStore();
+  const { addSessionFromServer } = useInterviewStore();
   const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // 历史面试：直接从数据库读，不再信任 localStorage
+  const [history, setHistory] = useState<InterviewSessionDTO[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const response = await fetch("/api/interviews");
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(data?.error || `加载历史失败 (${response.status})`);
+        }
+        if (!cancelled) setHistory(data.sessions ?? []);
+      } catch (err) {
+        if (!cancelled) {
+          setHistoryError(err instanceof Error ? err.message : "加载历史失败");
+        }
+      } finally {
+        if (!cancelled) setHistoryLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleCreateSession = async () => {
     setCreating(true);
+    setError(null);
     try {
-      const id = createSession({
-        resumeId: resumes[0]?.id,
-        mode: "tech",
-        difficulty: "mid",
-        duration: 45,
+      const response = await fetch("/api/interview/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "tech",
+          difficulty: "mid",
+          // 暂时不传 resumeId：
+          // 前端简历还在 localStorage，id 是 uuid；
+          // 数据库 Resume.id 是自增 Int，两边对不上，传过去会变成 NaN。
+        }),
       });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.error || `创建面试失败 (${response.status})`);
+      }
+
+      // data.session 是数据库返回的原始格式，先转成前端格式再存
+      const id = addSessionFromServer(data.session, 45);
       router.push(`/interview/mock/${id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "创建面试失败");
     } finally {
       setCreating(false);
     }
   };
-
-  const completedSessions = sessions.filter(
-    (s) => s.status === "completed"
-  );
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
@@ -61,17 +105,20 @@ export default function MockInterviewPage() {
           </div>
           <Button onClick={handleCreateSession} disabled={creating}>
             <MessageSquare className="h-4 w-4 mr-2" />
-            开始面试
+            {creating ? "创建中..." : "开始面试"}
           </Button>
         </div>
+        {error && (
+          <p className="mt-3 text-sm text-destructive">⚠️ {error}</p>
+        )}
       </div>
 
       {/* 历史记录 */}
       <h2 className="text-lg font-semibold mb-3">
-        历史面试 ({completedSessions.length})
+        历史面试 ({history.length})
       </h2>
       <div className="space-y-3">
-        {completedSessions.map((session) => (
+        {history.map((session) => (
           <div
             key={session.id}
             className="rounded-lg border p-4 flex items-center justify-between"
@@ -82,21 +129,21 @@ export default function MockInterviewPage() {
               </div>
               <div>
                 <p className="text-sm font-medium">
-                  {session.mode === "tech"
-                    ? "技术面试"
-                    : session.mode === "hr"
-                      ? "HR 面试"
-                      : "综合面试"}
+                  {modeLabel(session.mode)}
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    {statusLabel(session.status)}
+                  </span>
                 </p>
                 <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    {session.duration}min
+                    {session.duration ?? 45}min
                   </span>
                   <span className="flex items-center gap-1">
                     <BarChart3 className="h-3 w-3" />
-                    {session.score?.overall ?? "?"} 分
+                    {session.score ?? "?"} 分
                   </span>
+                  <span>{new Date(session.createdAt).toLocaleDateString("zh-CN")}</span>
                 </div>
               </div>
             </div>
@@ -108,12 +155,35 @@ export default function MockInterviewPage() {
             </Button>
           </div>
         ))}
-        {completedSessions.length === 0 && (
+        {historyLoading && (
           <p className="text-sm text-muted-foreground text-center py-8">
-            还没有完成过模拟面试
+            加载中...
+          </p>
+        )}
+        {!historyLoading && history.length === 0 && (
+          <p className="text-sm text-muted-foreground text-center py-8">
+            {historyError ?? "还没有面试记录"}
           </p>
         )}
       </div>
     </div>
   );
+}
+
+/** 面试模式 → 中文 */
+function modeLabel(mode: string): string {
+  if (mode === "tech") return "技术面试";
+  if (mode === "hr") return "HR 面试";
+  return "综合面试";
+}
+
+/** 数据库里的状态 → 中文 */
+function statusLabel(status: string): string {
+  const map: Record<string, string> = {
+    preparing: "未开始",
+    "in-progress": "进行中",
+    completed: "已结束",
+    cancelled: "已取消",
+  };
+  return map[status] ?? status;
 }

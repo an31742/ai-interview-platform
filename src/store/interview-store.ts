@@ -4,10 +4,12 @@ import type {
   Resume,
   JD,
   InterviewSession,
+  InterviewSessionDTO,
+  InterviewSessionDetailDTO,
+  InterviewMessage,
   InterviewReview,
   ErrorBookEntry,
   DashboardStats,
-  InterviewMessage,
   InterviewScore,
   InterviewPhase,
   InterviewStatus,
@@ -69,6 +71,10 @@ interface InterviewState {
     difficulty: "junior" | "mid" | "senior";
     duration: number;
   }) => string;
+  /** 把后端创建的面试（数据库格式）转成前端格式并存进 store，返回 id */
+  addSessionFromServer: (dto: InterviewSessionDTO, plannedDuration: number) => string;
+  /** 从数据库加载面试详情（含消息），覆盖 store 里的旧数据 */
+  loadSessionFromServer: (dto: InterviewSessionDetailDTO, plannedDuration?: number) => void;
   updateSession: (id: string, data: Partial<InterviewSession>) => void;
   selectSession: (id: string | null) => void;
   addMessage: (sessionId: string, message: Omit<InterviewMessage, "id" | "timestamp">) => void;
@@ -200,6 +206,66 @@ export const useInterviewStore = create<InterviewState>()(
           currentSessionId: id,
         }));
         return id;
+      },
+
+      // 后端（数据库）创建的面试 → 前端格式
+      // 不做转换直接用会出事：日期格式、score 类型、resumeId 类型都不一样
+      addSessionFromServer: (dto, plannedDuration) => {
+        const session: InterviewSession = {
+          id: dto.id,
+          status: dto.status as InterviewStatus,
+          resumeId: dto.resumeId === null ? undefined : String(dto.resumeId),
+          jdContent: dto.jdContent ?? undefined,
+          mode: dto.mode as InterviewSession["mode"],
+          difficulty: dto.difficulty as InterviewSession["difficulty"],
+          duration: plannedDuration,
+          messages: [],
+          currentPhase: "self-intro",
+          createdAt: new Date(dto.createdAt).getTime(),
+        };
+        set((state) => ({
+          sessions: [session, ...state.sessions],
+          currentSessionId: session.id,
+        }));
+        return session.id;
+      },
+
+      // 从数据库加载面试详情：把 DB 的消息翻译成前端消息，覆盖 store
+      loadSessionFromServer: (dto, plannedDuration = 45) => {
+        const messages: InterviewMessage[] = dto.messages.map((m) => ({
+          id: m.id,
+          role: m.role as InterviewMessage["role"],
+          content: m.content,
+          type: m.type as InterviewMessage["type"],
+          phase: (m.phase ?? undefined) as InterviewMessage["phase"],
+          score: m.score ?? undefined,
+          evaluation: m.evaluation ?? undefined,
+          timestamp: new Date(m.createdAt).getTime(),
+        }));
+
+        const lastMessage = messages[messages.length - 1];
+        const session: InterviewSession = {
+          id: dto.id,
+          // 数据库的 status 还没同步（第 4 步做），但"有消息"就说明面试进行中
+          status: (dto.status === "preparing" && messages.length > 0
+            ? "in-progress"
+            : dto.status) as InterviewStatus,
+          resumeId: dto.resumeId === null ? undefined : String(dto.resumeId),
+          jdContent: dto.jdContent ?? undefined,
+          mode: dto.mode as InterviewSession["mode"],
+          difficulty: dto.difficulty as InterviewSession["difficulty"],
+          duration: dto.duration ?? plannedDuration,
+          messages,
+          currentPhase: lastMessage?.phase ?? "self-intro",
+          createdAt: new Date(dto.createdAt).getTime(),
+        };
+
+        set((state) => ({
+          sessions: state.sessions.some((s) => s.id === dto.id)
+            ? state.sessions.map((s) => (s.id === dto.id ? session : s))
+            : [session, ...state.sessions],
+          currentSessionId: dto.id,
+        }));
       },
 
       updateSession: (id, data) => {

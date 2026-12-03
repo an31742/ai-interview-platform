@@ -134,6 +134,46 @@ export interface InterviewSession {
   completedAt?: number;
 }
 
+/**
+ * 后端返回的面试会话（数据库原始格式）
+ * 和 InterviewSession 的区别：
+ *   - 日期是 ISO 字符串，不是毫秒时间戳
+ *   - score 是数字（数据库只存总分），不是 InterviewScore 对象
+ *   - 没有 messages（列表接口不返回消息）
+ */
+export interface InterviewSessionDTO {
+  id: string;
+  userId: string;
+  resumeId: number | null;
+  jdContent: string | null;
+  mode: string;
+  difficulty: string;
+  status: string;
+  duration: number | null;
+  score: number | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+/** 数据库里的一条消息（原始格式） */
+export interface InterviewMessageDTO {
+  id: string;
+  sessionId: string;
+  role: string;
+  content: string;
+  type: string;
+  phase: string | null;
+  score: number | null;
+  evaluation: string | null;
+  createdAt: string;
+}
+
+/** 面试详情接口返回的 session（带 messages） */
+export interface InterviewSessionDetailDTO extends InterviewSessionDTO {
+  messages: InterviewMessageDTO[];
+}
+
 export type InterviewStatus =
   | "preparing"
   | "in-progress"

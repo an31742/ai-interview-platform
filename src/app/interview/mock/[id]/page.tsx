@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useInterviewStore } from "@/store/interview-store";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import Link from "next/link";
+import type { InterviewPhase } from "@/types/interview";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ArrowLeft, Send, Loader2, FileText } from "lucide-react";
@@ -14,12 +15,12 @@ import { ArrowLeft, Send, Loader2, FileText } from "lucide-react";
 
 export default function MockInterviewChatPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   const session = useInterviewStore((s) =>
     s.sessions.find((s) => s.id === params.id)
   );
   const {
     addMessage,
+    loadSessionFromServer,
     setSessionPhase,
     completeSession,
     setStreamStatus,
@@ -31,6 +32,8 @@ export default function MockInterviewChatPage() {
 
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadingSession, setLoadingSession] = useState(true);
   const [ending, setEnding] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
 
@@ -40,20 +43,48 @@ export default function MockInterviewChatPage() {
     return id ? s.resumes.find((r) => r.id === id) : s.resumes[0];
   });
 
+  // ① 进页面先问数据库要这场面试的真实数据（数据库才是唯一数据源）
   useEffect(() => {
-    if (!session) return;
+    let cancelled = false;
 
-    if (session.messages.length === 0) {
-      const welcomeMsg = {
-        role: "ai" as const,
-        content:
-          "你好，我是你的 AI 面试官。请先做一个简单的自我介绍吧，包括你的工作经历、技术栈和主要项目。",
-        type: "question" as const,
-        phase: "self-intro" as const,
-      };
-      addMessage(session.id, welcomeMsg);
-    }
-  }, [session?.id]);
+    (async () => {
+      try {
+        const response = await fetch(`/api/interview/${params.id}`);
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(data?.error || `加载面试失败 (${response.status})`);
+        }
+        if (!cancelled) loadSessionFromServer(data.session);
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "加载面试失败");
+        }
+      } finally {
+        if (!cancelled) setLoadingSession(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [params.id, loadSessionFromServer]);
+
+  // ② 数据库里一条消息都没有时，补一句开场白（只显示在前端，不入库）
+  const sessionId = session?.id;
+  const messageCount = session?.messages.length ?? 0;
+
+  useEffect(() => {
+    if (loadingSession || !sessionId) return;
+    if (messageCount > 0) return;
+
+    addMessage(sessionId, {
+      role: "ai",
+      content:
+        "你好，我是你的 AI 面试官。请先做一个简单的自我介绍吧，包括你的工作经历、技术栈和主要项目。",
+      type: "question",
+      phase: "self-intro",
+    });
+  }, [loadingSession, sessionId, messageCount, addMessage]);
 
   const handleSend = async () => {
     if (!input.trim() || !session || streamStatus === "streaming") return;
@@ -88,6 +119,8 @@ export default function MockInterviewChatPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          // 面试在数据库里的 id（cuid），后端靠它把消息存到这场面试名下
+          sessionId: session.id,
           messages: [
             ...session.messages,
             { role: "user", content: userMessage, type: "answer", phase: session.currentPhase },
@@ -156,7 +189,7 @@ export default function MockInterviewChatPage() {
       });
 
       if (newPhase !== session.currentPhase) {
-        setSessionPhase(session.id, newPhase as any);
+        setSessionPhase(session.id, newPhase as InterviewPhase);
       }
 
       // 检查是否结束
@@ -184,7 +217,31 @@ export default function MockInterviewChatPage() {
     }
   };
 
+  /** 把「面试已结束」写进数据库（状态 + 总分 + 时长） */
+  const syncCompleteToServer = async (sessionId: string, overall?: number) => {
+    try {
+      const s = useInterviewStore.getState().sessions.find((s) => s.id === sessionId);
+      const response = await fetch(`/api/interview/${sessionId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          duration: s?.duration ?? 45,
+          score: overall,
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        console.warn("[interview] 同步完成状态失败:", data?.error);
+      }
+    } catch (err) {
+      // 同步失败不影响用户看报告
+      console.warn("[interview] 同步完成状态失败:", err);
+    }
+  };
+
   const generateReport = async (sessionId: string) => {
+    let overall: number | undefined;
     try {
       const s = useInterviewStore.getState().sessions.find((s) => s.id === sessionId);
       if (!s) return;
@@ -204,9 +261,14 @@ export default function MockInterviewChatPage() {
         const result = await response.json();
         if (result.score) {
           useInterviewStore.getState().completeSession(sessionId, result.score);
+          overall = result.score.overall;
         }
       }
     } catch { /* 报告生成失败不影响主流程 */ }
+    finally {
+      // 不管报告生成成功与否，面试都已经结束了 → 一定要写进数据库
+      await syncCompleteToServer(sessionId, overall);
+    }
   };
 
   /** 主动结束面试 */
@@ -236,10 +298,20 @@ export default function MockInterviewChatPage() {
     useInterviewStore.getState().refreshStats();
   };
 
+  if (!session && loadingSession) {
+    return (
+      <div className="p-6 text-center text-muted-foreground">
+        正在从数据库加载面试...
+      </div>
+    );
+  }
+
   if (!session) {
     return (
       <div className="p-6 text-center">
-        <p className="text-muted-foreground">面试会话不存在</p>
+        <p className="text-muted-foreground">
+          {loadError ?? "面试会话不存在"}
+        </p>
         <Button asChild className="mt-4">
           <Link href="/interview/mock">返回面试列表</Link>
         </Button>
