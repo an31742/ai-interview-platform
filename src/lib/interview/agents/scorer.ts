@@ -10,17 +10,10 @@
  *   4. 返回结构化的 InterviewScore
  */
 
-import OpenAI from "openai";
-import { DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
+import { createChatCompletion } from "@/lib/ai/client";
+import { DEEPSEEK_MODEL } from "@/lib/constants";
 import { SCORING_PROMPT } from "@/lib/interview/prompts/scorer";
 import type { InterviewScore, InterviewMessage } from "@/types/interview";
-
-const client = new OpenAI({
-  baseURL: DEEPSEEK_BASE_URL,
-  apiKey: DEEPSEEK_API_KEY,
-  timeout: 30000,
-  maxRetries: 2,
-});
 
 /**
  * 生成面试评分报告
@@ -41,7 +34,7 @@ export async function generateScore(
     .replace("{resumeContext}", resumeContext || "（未提供）")
     .replace("{conversationHistory}", conversationHistory);
 
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       {

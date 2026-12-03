@@ -10,17 +10,10 @@
  *   4. 返回结构化的 Question 数组
  */
 
-import OpenAI from "openai";
-import { DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
+import { createChatCompletion } from "@/lib/ai/client";
+import { DEEPSEEK_MODEL } from "@/lib/constants";
 import { QUESTION_GENERATION_PROMPT } from "@/lib/interview/prompts/question-generator";
 import type { Question, QuestionCategory, QuestionDifficulty, Resume, JDAnalysis } from "@/types/interview";
-
-const client = new OpenAI({
-  baseURL: DEEPSEEK_BASE_URL,
-  apiKey: DEEPSEEK_API_KEY,
-  timeout: 30000,
-  maxRetries: 2,
-});
 
 /**
  * 生成面试题
@@ -38,7 +31,7 @@ export async function generateQuestions(
   // 构建候选人上下文
   const context = buildCandidateContext(resume, jdAnalysis);
 
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       {

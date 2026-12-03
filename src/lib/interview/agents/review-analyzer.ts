@@ -9,17 +9,10 @@
  *   3. 自动生成错题本条目
  */
 
-import OpenAI from "openai";
-import { DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
+import { createChatCompletion } from "@/lib/ai/client";
+import { DEEPSEEK_MODEL } from "@/lib/constants";
 import { REVIEW_EXTRACTION_PROMPT } from "@/lib/interview/prompts/review-analyzer";
 import type { InterviewReview, ErrorBookEntry } from "@/types/interview";
-
-const client = new OpenAI({
-  baseURL: DEEPSEEK_BASE_URL,
-  apiKey: DEEPSEEK_API_KEY,
-  timeout: 30000,
-  maxRetries: 2,
-});
 
 export interface ReviewAnalysisResult {
   review: Omit<InterviewReview, "id" | "createdAt">;
@@ -30,7 +23,7 @@ export interface ReviewAnalysisResult {
  * 分析复盘文本
  */
 export async function analyzeReview(rawText: string): Promise<ReviewAnalysisResult> {
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       {

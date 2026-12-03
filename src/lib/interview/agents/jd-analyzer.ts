@@ -10,21 +10,14 @@
  *   4. 返回结构化的 JDAnalysis
  */
 
-import OpenAI from "openai";
-import { DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
+import { createChatCompletion } from "@/lib/ai/client";
+import { DEEPSEEK_MODEL } from "@/lib/constants";
 import {
   JD_EXTRACTION_PROMPT,
   JD_MATCH_ANALYSIS_PROMPT,
   RESUME_CONTEXT_FOR_MATCH,
 } from "@/lib/interview/prompts/jd-analysis";
 import type { JD, JDAnalysis, Resume } from "@/types/interview";
-
-const client = new OpenAI({
-  baseURL: DEEPSEEK_BASE_URL,
-  apiKey: DEEPSEEK_API_KEY,
-  timeout: 30000,
-  maxRetries: 2,
-});
 
 /**
  * 分析 JD
@@ -44,7 +37,6 @@ export async function analyzeJD(
   let matchScore = 0;
   let matchAnalysis = "";
   let interviewFocus: string[] = [];
-  let suggestedQuestions: string[] = [];
 
   if (resume?.parsed && resume?.analysis) {
     const matchResult = await analyzeMatch(
@@ -54,7 +46,6 @@ export async function analyzeJD(
     matchScore = matchResult.matchScore;
     matchAnalysis = matchResult.matchAnalysis;
     interviewFocus = matchResult.interviewFocus;
-    suggestedQuestions = matchResult.suggestedQuestions;
   }
 
   const analysis: JDAnalysis = {
@@ -81,7 +72,7 @@ export async function analyzeJD(
  * 第一阶段：从 JD 文本提取结构化信息
  */
 async function extractJDInfo(jdContent: string) {
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       {
@@ -142,7 +133,7 @@ async function analyzeMatch(
     "\n\n目标岗位 JD 信息：\n" +
     JSON.stringify(jdData, null, 2);
 
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       {

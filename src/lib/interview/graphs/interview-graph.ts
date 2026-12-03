@@ -14,8 +14,8 @@
  */
 
 import { StateGraph, END, Annotation } from "@langchain/langgraph";
-import OpenAI from "openai";
-import { DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
+import { createChatCompletion } from "@/lib/ai/client";
+import { DEEPSEEK_MODEL } from "@/lib/constants";
 import type { InterviewMessage, InterviewPhase } from "@/types/interview";
 import {
   SELF_INTRO_PROMPT,
@@ -26,17 +26,6 @@ import {
   ANSWER_EVALUATION_PROMPT,
   PHASE_TRANSITION_PROMPT,
 } from "@/lib/interview/prompts/interviewer";
-
-// ============================================
-// LLM 客户端（使用 OpenAI SDK 直接调用 DeepSeek）
-// ============================================
-
-const client = new OpenAI({
-  baseURL: DEEPSEEK_BASE_URL,
-  apiKey: DEEPSEEK_API_KEY,
-  timeout: 30000,
-  maxRetries: 2,
-});
 
 // ============================================
 // 1. 状态定义
@@ -137,7 +126,7 @@ async function callDeepSeek(
   userPrompt: string,
   temperature = 0.3
 ): Promise<string> {
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       { role: "system", content: systemPrompt },
@@ -327,7 +316,7 @@ async function generateResponse(state: State): Promise<Partial<State>> {
       content: m.content,
     }));
 
-    const response = await client.chat.completions.create({
+    const response = await createChatCompletion({
       model: DEEPSEEK_MODEL,
       messages: [
         { role: "system" as const, content: systemMessage },

@@ -14,20 +14,13 @@
  *   一次调用容易遗漏细节或产生幻觉。
  */
 
-import OpenAI from "openai";
-import { DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
+import { createChatCompletion } from "@/lib/ai/client";
+import { DEEPSEEK_MODEL } from "@/lib/constants";
 import {
   RESUME_EXTRACTION_PROMPT,
   RESUME_ANALYSIS_PROMPT,
 } from "@/lib/interview/prompts/resume-analysis";
 import type { ResumeParsed, ResumeAnalysis } from "@/types/interview";
-
-const client = new OpenAI({
-  baseURL: DEEPSEEK_BASE_URL,
-  apiKey: DEEPSEEK_API_KEY,
-  timeout: 30000,
-  maxRetries: 2,
-});
 
 /**
  * 分析简历
@@ -54,7 +47,7 @@ export async function analyzeResume(
  * 第一阶段：从非结构化文本提取结构化简历信息
  */
 async function extractResumeInfo(rawText: string): Promise<ResumeParsed> {
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       {
@@ -92,7 +85,7 @@ async function analyzeResumeStrengths(
 ): Promise<ResumeAnalysis> {
   const candidateInfo = JSON.stringify(parsed, null, 2);
 
-  const response = await client.chat.completions.create({
+  const response = await createChatCompletion({
     model: DEEPSEEK_MODEL,
     messages: [
       {

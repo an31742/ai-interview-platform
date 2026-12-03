@@ -26,6 +26,25 @@ export const AI_API_KEY =
 /** 兼容旧代码里的名字 */
 export const DEEPSEEK_API_KEY = AI_API_KEY;
 
+/**
+ * 模型降级链
+ *
+ * 免费模型经常 429 / 404，主模型（DEEPSEEK_MODEL）失败时按顺序换下一个。
+ * 可以用环境变量 AI_MODEL_FALLBACKS 覆盖，逗号分隔。
+ */
+export const AI_MODEL_FALLBACKS = (
+  process.env.AI_MODEL_FALLBACKS ||
+  [
+    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "openrouter/free",
+  ].join(",")
+)
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+
 // 启动自检：OpenRouter 的 key 必须以 sk-or- 开头。
 // 这次就是被外部注入的旧 key 覆盖，静默失败了两天才发现。
 if (
