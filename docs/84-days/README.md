@@ -4,6 +4,14 @@
 >
 > 每天打开当天那一页，不需要思考今天学什么，只需要执行。
 
+> ⚠️ **执行路线已调整（2026-12-03）**
+>
+> Week 1 数据库部分已经走完。接下来不再直接进入 Week 2，而是：
+> 迁完剩余 localStorage 数据 → SQLite 换 PostgreSQL → Spring Boot 重写后端。
+>
+> 当前真实进度和后续计划见
+> [week-01-database/project-memory.md](week-01-database/project-memory.md)。
+
 ---
 
 ## 使用方式
