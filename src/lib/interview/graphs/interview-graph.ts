@@ -266,15 +266,6 @@ function buildContext(state: State): string {
 }
 
 /**
- * 构建对话历史文本
- */
-function buildConversationHistory(messages: InterviewMessage[]): string {
-  return messages
-    .map((m) => `${m.role === "ai" ? "面试官" : "候选人"}：${m.content}`)
-    .join("\n\n");
-}
-
-/**
  * 获取下一个阶段
  */
 function getNextPhase(current: InterviewPhase): InterviewPhase {
@@ -317,7 +308,6 @@ async function generateResponse(state: State): Promise<Partial<State>> {
 
     const phasePrompt = getPhasePrompt(phase);
     const context = buildContext(state);
-    const history = buildConversationHistory(state.messages);
 
     // 构建给模型的提示
     let instruction = "";
@@ -369,21 +359,6 @@ async function generateResponse(state: State): Promise<Partial<State>> {
       error: `生成回复失败: ${err instanceof Error ? err.message : ""}`,
     };
   }
-}
-
-// ============================================
-// 4. 条件路由函数
-// ============================================
-
-/**
- * 路由：根据决策决定是否继续到 generateResponse
- */
-function routerAfterDecide(state: State): string {
-  const decision = state.currentDecision?.decision;
-  if (decision === "end_interview") {
-    return "generateResponse"; // 仍然需要生成结束语
-  }
-  return "generateResponse";
 }
 
 // ============================================

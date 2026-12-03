@@ -12,7 +12,7 @@
  */
 
 import OpenAI from "openai";
-import type { Embeddings } from "@langchain/core/embeddings";
+import { AI_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
 import type { SourceInfo } from "@/types/rag";
 import type { VectorStore } from "./vector-store";
 
@@ -146,12 +146,12 @@ export async function ragQuery(
 
   // 3. LLM 生成
   const deepseek = new OpenAI({
-    baseURL: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/v1",
-    apiKey: process.env.DEEPSEEK_API_KEY,
+    baseURL: DEEPSEEK_BASE_URL,
+    apiKey: AI_API_KEY,
   });
 
   const response = await deepseek.chat.completions.create({
-    model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+    model: DEEPSEEK_MODEL,
     messages,
     temperature: 0.3, // RAG 场景低温度，更精准
     max_tokens: 2048,
@@ -210,12 +210,12 @@ export async function ragQueryStream(
 
     // 3. 流式调用 DeepSeek
     const deepseek = new OpenAI({
-      baseURL: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/v1",
-      apiKey: process.env.DEEPSEEK_API_KEY,
+      baseURL: DEEPSEEK_BASE_URL,
+      apiKey: AI_API_KEY,
     });
 
     const stream = await deepseek.chat.completions.create({
-      model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+      model: DEEPSEEK_MODEL,
       messages,
       temperature: 0.3,
       max_tokens: 2048,

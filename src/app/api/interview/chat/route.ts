@@ -114,7 +114,7 @@ export async function POST(request: Request) {
           role: "user",
           content: lastUserMsg.content,
           type: "answer",
-          phase: (phase as any) || "self-intro",
+          phase: (phase as InterviewMessage["phase"]) || "self-intro",
         }
       );
     }
@@ -150,6 +150,12 @@ export async function POST(request: Request) {
 
     if (result.error && !result.aiResponse) {
       return errorResponse(result.error, 500);
+    }
+
+    // 图内部出错时会兜底返回「抱歉，我遇到了技术问题」，
+    // 如果不打日志，真实原因就永远看不到（这次 401 就是这么被藏了两天的）
+    if (result.error) {
+      console.error("[interview chat] LangGraph 出错:", result.error);
     }
 
     // 3. 构建 SSE 流

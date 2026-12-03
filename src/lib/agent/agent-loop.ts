@@ -10,6 +10,7 @@
  */
 
 import OpenAI from "openai";
+import { AI_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } from "@/lib/constants";
 import { getOpenAITools, findTool } from "./tool-definitions";
 import type { AgentMessage, ToolCallResult } from "./tools/registry";
 import type { Tool } from "./tools/registry";
@@ -51,8 +52,8 @@ export async function agentChat(
   callbacks: AgentCallbacks
 ): Promise<void> {
   const deepseek = new OpenAI({
-    baseURL: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/v1",
-    apiKey: process.env.DEEPSEEK_API_KEY,
+    baseURL: DEEPSEEK_BASE_URL,
+    apiKey: AI_API_KEY,
   });
 
   let toolCallCount = 0;
@@ -64,7 +65,7 @@ export async function agentChat(
   while (true) {
     try {
       const response = await deepseek.chat.completions.create({
-        model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+        model: DEEPSEEK_MODEL,
         messages: extendedMessages as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
         tools: getOpenAITools(),
         tool_choice: "auto",
@@ -170,7 +171,7 @@ export async function agentChat(
       if (content) {
         // 流式输出文本
         const stream = await deepseek.chat.completions.create({
-          model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+          model: DEEPSEEK_MODEL,
           messages: [
             ...extendedMessages,
             { role: "assistant", content },
