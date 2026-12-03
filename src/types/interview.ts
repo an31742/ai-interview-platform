@@ -93,6 +93,18 @@ export interface JD {
   analysis?: JDAnalysis;
 }
 
+/** 后端返回的 JD（数据库原始格式） */
+export interface JDDTO {
+  id: string;
+  userId?: string;
+  content: string;
+  company: string | null;
+  position: string | null;
+  analysis: unknown;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface JDAnalysis {
   requiredSkills: string[];
   preferredSkills: string[];

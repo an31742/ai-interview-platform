@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Briefcase, Send, Loader2, Trash2 } from "lucide-react";
+import { Send, Loader2, Trash2 } from "lucide-react";
 
 // ============================================
 // JD 分析页面
@@ -14,7 +14,7 @@ import { Briefcase, Send, Loader2, Trash2 } from "lucide-react";
 
 export default function JDPage() {
   const router = useRouter();
-  const { jds, addJD, updateJD, deleteJD } = useInterviewStore();
+  const { jds, addJdFromServer, deleteJD, selectJD } = useInterviewStore();
   const resumes = useInterviewStore((s) => s.resumes);
   const [content, setContent] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
@@ -43,16 +43,11 @@ export default function JDPage() {
         throw new Error(err.error || `分析失败 (${response.status})`);
       }
 
+      // 接口已经写库，返回的是数据库里的 JD 记录
       const result = await response.json();
+      if (!result.jd) throw new Error("接口没有返回 JD 记录");
 
-      // 存入 Store
-      const jdId = addJD({
-        content,
-        company: result.analysis?.company,
-        position: result.analysis?.position,
-        analysis: result.analysis,
-      });
-
+      addJdFromServer(result.jd);
       setContent("");
       router.push("/interview/jd/analysis");
     } catch (err) {
@@ -60,6 +55,22 @@ export default function JDPage() {
     } finally {
       setAnalyzing(false);
       setStatusText("");
+    }
+  };
+
+  /** 删除 JD：先删数据库，成功后再清本地 */
+  const handleDelete = async (id: string) => {
+    if (!window.confirm("确定删除这条 JD 分析吗？")) return;
+
+    try {
+      const response = await fetch(`/api/jds/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.error || `删除失败 (${response.status})`);
+      }
+      deleteJD(id);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "删除失败");
     }
   };
 
@@ -128,14 +139,17 @@ export default function JDPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => router.push("/interview/jd/analysis")}
+                    onClick={() => {
+                      selectJD(jd.id);
+                      router.push("/interview/jd/analysis");
+                    }}
                   >
                     查看分析
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => deleteJD(jd.id)}
+                    onClick={() => handleDelete(jd.id)}
                   >
                     <Trash2 className="h-4 w-4 text-destructive" />
                   </Button>

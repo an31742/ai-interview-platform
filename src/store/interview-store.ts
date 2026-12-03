@@ -5,6 +5,7 @@ import type {
   JD,
   InterviewSession,
   ResumeDTO,
+  JDDTO,
   InterviewSessionDTO,
   InterviewSessionDetailDTO,
   InterviewMessage,
@@ -28,6 +29,7 @@ interface InterviewState {
 
   // ── JD ──
   jds: JD[];
+  currentJdId: string | null;
 
   // ── 面试会话 ──
   sessions: InterviewSession[];
@@ -61,9 +63,12 @@ interface InterviewState {
   selectResume: (id: string | null) => void;
 
   // JD 操作
-  addJD: (jd: Omit<JD, "id" | "createdAt">) => string;
-  updateJD: (id: string, data: Partial<JD>) => void;
+  /** 从数据库加载 JD 列表（覆盖本地缓存） */
+  loadJdsFromServer: (dtos: JDDTO[]) => void;
+  /** 把后端分析好的 JD 转成前端格式并存进 store，返回 id */
+  addJdFromServer: (dto: JDDTO) => string;
   deleteJD: (id: string) => void;
+  selectJD: (id: string | null) => void;
 
   // 面试会话操作
   createSession: (config: {
@@ -113,6 +118,7 @@ export const useInterviewStore = create<InterviewState>()(
       resumes: [],
       currentResumeId: null,
       jds: [],
+      currentJdId: null,
       sessions: [],
       currentSessionId: null,
       streamStatus: "idle",
@@ -174,22 +180,40 @@ export const useInterviewStore = create<InterviewState>()(
 
       // ========== JD 操作 ==========
 
-      addJD: (jdData) => {
-        const id = v4Id();
-        const jd: JD = { ...jdData, id, createdAt: getCurrentTimestamp() };
-        set((state) => ({ jds: [jd, ...state.jds] }));
-        return id;
-      },
-
-      updateJD: (id, data) => {
+      // 数据库是 JD 的唯一数据源
+      loadJdsFromServer: (dtos) => {
+        const jds = dtos.map(mapJDDTO);
         set((state) => ({
-          jds: state.jds.map((j) => (j.id === id ? { ...j, ...data } : j)),
+          jds,
+          currentJdId: jds.some((j) => j.id === state.currentJdId)
+            ? state.currentJdId
+            : jds[0]?.id ?? null,
         }));
       },
 
-      deleteJD: (id) => {
-        set((state) => ({ jds: state.jds.filter((j) => j.id !== id) }));
+      addJdFromServer: (dto) => {
+        const jd = mapJDDTO(dto);
+        set((state) => ({
+          jds: [jd, ...state.jds.filter((j) => j.id !== jd.id)],
+          currentJdId: jd.id,
+        }));
+        return jd.id;
       },
+
+      deleteJD: (id) => {
+        set((state) => {
+          const jds = state.jds.filter((j) => j.id !== id);
+          return {
+            jds,
+            currentJdId:
+              state.currentJdId === id
+                ? jds[0]?.id ?? null
+                : state.currentJdId,
+          };
+        });
+      },
+
+      selectJD: (id) => set({ currentJdId: id }),
 
       // ========== 面试会话 ==========
 
@@ -462,6 +486,7 @@ export const useInterviewStore = create<InterviewState>()(
         resumes: state.resumes,
         currentResumeId: state.currentResumeId,
         jds: state.jds,
+        currentJdId: state.currentJdId,
         sessions: state.sessions,
         reviews: state.reviews,
         errorBook: state.errorBook,
@@ -473,6 +498,17 @@ export const useInterviewStore = create<InterviewState>()(
 // ============================================
 // DTO 转换：数据库格式 → 前端格式
 // ============================================
+
+function mapJDDTO(dto: JDDTO): JD {
+  return {
+    id: dto.id,
+    content: dto.content,
+    company: dto.company ?? undefined,
+    position: dto.position ?? undefined,
+    createdAt: new Date(dto.createdAt).getTime(),
+    analysis: (dto.analysis ?? undefined) as JD["analysis"],
+  };
+}
 
 function mapResumeDTO(dto: ResumeDTO): Resume {
   return {

@@ -13,7 +13,8 @@ import { ArrowLeft, Download, Target, Lightbulb, BookOpen } from "lucide-react";
 export default function JDAnalysisPage() {
   const router = useRouter();
   const jds = useInterviewStore((s) => s.jds);
-  const latestJD = jds[0];
+  const currentJdId = useInterviewStore((s) => s.currentJdId);
+  const latestJD = jds.find((j) => j.id === currentJdId) ?? jds[0];
 
   if (!latestJD) {
     return (
