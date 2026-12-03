@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useInterviewStore } from "@/store/interview-store";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -14,7 +13,7 @@ import { FileText, Upload, Trash2, Loader2, AlertCircle } from "lucide-react";
 // ============================================
 
 export default function ResumePage() {
-  const { resumes, addResume, updateResume, deleteResume, selectResume, currentResumeId } =
+  const { resumes, addResumeFromServer, deleteResume, selectResume, currentResumeId } =
     useInterviewStore();
   const router = useRouter();
   const [uploading, setUploading] = useState(false);
@@ -25,18 +24,10 @@ export default function ResumePage() {
     if (!file || file.type !== "application/pdf") return;
 
     setUploading(true);
-    setStatusText("正在上传...");
-
-    // 立即创建一条"上传中"的记录
-    const resumeId = addResume({
-      fileName: file.name,
-      fileSize: file.size,
-      status: "uploading",
-    });
+    setStatusText("正在解析 PDF...");
 
     try {
-      // 1. 上传文件到分析 API
-      setStatusText("正在解析 PDF...");
+      // 1. 一个请求搞定：解析 + AI 分析 + 写数据库
       const formData = new FormData();
       formData.append("file", file);
 
@@ -50,29 +41,38 @@ export default function ResumePage() {
         throw new Error(err.error || `上传失败 (${response.status})`);
       }
 
-      // 2. 接收分析结果
-      setStatusText("AI 正在分析简历...");
-      const result = await response.json();
+      // 2. 返回的是数据库里的简历记录，转成前端格式存进 store
+      const dto = await response.json();
+      const resumeId = addResumeFromServer(dto);
 
-      // 3. 更新 Store
-      updateResume(resumeId, {
-        status: "ready",
-        rawText: result.rawText,
-        parsed: result.parsed,
-        analysis: result.analysis,
-      });
-
-      // 4. 自动跳转到分析报告
+      // 3. 自动跳转到分析报告
       selectResume(resumeId);
       router.push("/interview/resume/analysis");
     } catch (err) {
-      updateResume(resumeId, {
-        status: "error",
-      });
       alert(err instanceof Error ? err.message : "上传失败，请重试");
     } finally {
       setUploading(false);
       setStatusText("");
+    }
+  };
+
+  /** 删除简历：先删数据库，成功后再清理本地 store */
+  const handleDelete = async (id: string) => {
+    if (!window.confirm("确定删除这份简历吗？")) return;
+
+    try {
+      const response = await fetch(`/api/resumes/${id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.error || `删除失败 (${response.status})`);
+      }
+
+      deleteResume(id);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "删除失败");
     }
   };
 
@@ -182,13 +182,20 @@ export default function ResumePage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href="/interview/resume/analysis">查看分析</Link>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    selectResume(resume.id);
+                    router.push("/interview/resume/analysis");
+                  }}
+                >
+                  查看分析
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => deleteResume(resume.id)}
+                  onClick={() => handleDelete(resume.id)}
                 >
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>

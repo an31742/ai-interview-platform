@@ -26,6 +26,21 @@ export type ResumeStatus =
   | "ready"
   | "error";
 
+/** 后端返回的简历（数据库原始格式） */
+export interface ResumeDTO {
+  id: number;
+  userId?: string;
+  resumeName: string;
+  size: number;
+  resumeContext: unknown;
+  rawText?: string | null;
+  analysis?: unknown;
+  score?: number | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ResumeParsed {
   name: string;
   title: string;

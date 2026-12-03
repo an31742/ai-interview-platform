@@ -4,6 +4,7 @@ import type {
   Resume,
   JD,
   InterviewSession,
+  ResumeDTO,
   InterviewSessionDTO,
   InterviewSessionDetailDTO,
   InterviewMessage,
@@ -51,12 +52,13 @@ interface InterviewState {
 
   // ========== Actions ==========
 
-  // 简历操作
-  addResume: (resume: Omit<Resume, "id" | "uploadTime">) => string;
-  updateResume: (id: string, data: Partial<Resume>) => void;
+  // 简历操作（数据来自数据库，本地只做缓存）
+  /** 从数据库加载简历列表（覆盖本地缓存） */
+  loadResumesFromServer: (dtos: ResumeDTO[]) => void;
+  /** 把后端刚分析完的简历转成前端格式并存进 store，返回 id */
+  addResumeFromServer: (dto: ResumeDTO) => string;
   deleteResume: (id: string) => void;
   selectResume: (id: string | null) => void;
-  getResumeById: (id: string) => Resume | undefined;
 
   // JD 操作
   addJD: (jd: Omit<JD, "id" | "createdAt">) => string;
@@ -131,26 +133,28 @@ export const useInterviewStore = create<InterviewState>()(
 
       // ========== 简历操作 ==========
 
-      addResume: (resumeData) => {
-        const id = v4Id();
-        const resume: Resume = {
-          ...resumeData,
-          id,
-          uploadTime: getCurrentTimestamp(),
-        };
+      // 数据库是简历的唯一数据源：进面试模块时整批覆盖本地缓存
+      loadResumesFromServer: (dtos) => {
+        const resumes = dtos.map(mapResumeDTO);
         set((state) => ({
-          resumes: [resume, ...state.resumes],
-          currentResumeId: id,
+          resumes,
+          currentResumeId: resumes.some((r) => r.id === state.currentResumeId)
+            ? state.currentResumeId
+            : resumes[0]?.id ?? null,
         }));
-        return id;
       },
 
-      updateResume: (id, data) => {
+      // 上传分析成功后调用：用数据库返回的记录替换/新增
+      addResumeFromServer: (dto) => {
+        const resume = mapResumeDTO(dto);
         set((state) => ({
-          resumes: state.resumes.map((r) =>
-            r.id === id ? { ...r, ...data } : r
-          ),
+          resumes: [
+            resume,
+            ...state.resumes.filter((r) => r.id !== resume.id),
+          ],
+          currentResumeId: resume.id,
         }));
+        return resume.id;
       },
 
       deleteResume: (id) => {
@@ -167,8 +171,6 @@ export const useInterviewStore = create<InterviewState>()(
       },
 
       selectResume: (id) => set({ currentResumeId: id }),
-
-      getResumeById: (id) => get().resumes.find((r) => r.id === id),
 
       // ========== JD 操作 ==========
 
@@ -467,3 +469,20 @@ export const useInterviewStore = create<InterviewState>()(
     }
   )
 );
+
+// ============================================
+// DTO 转换：数据库格式 → 前端格式
+// ============================================
+
+function mapResumeDTO(dto: ResumeDTO): Resume {
+  return {
+    id: String(dto.id), // 前端统一用 string，发回后端时再转 Number
+    fileName: dto.resumeName,
+    fileSize: dto.size,
+    uploadTime: new Date(dto.createdAt).getTime(),
+    status: dto.status === "ready" ? "ready" : "analyzing",
+    rawText: dto.rawText ?? undefined,
+    parsed: (dto.resumeContext ?? undefined) as Resume["parsed"],
+    analysis: (dto.analysis ?? undefined) as Resume["analysis"],
+  };
+}

@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/shared/navbar";
 import { InterviewSidebar } from "@/components/interview/layout/interview-sidebar";
+import { ResumeSync } from "@/components/interview/layout/resume-sync";
 
 export const metadata = {
   title: "AI 智能面试训练平台",
@@ -16,6 +17,7 @@ export default function InterviewLayout({
 }) {
   return (
     <div className="flex h-dvh w-full flex-col">
+      <ResumeSync />
       <Navbar />
       <div className="flex flex-1 min-h-0">
         <InterviewSidebar />

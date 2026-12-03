@@ -20,7 +20,7 @@ import {
 
 export default function MockInterviewPage() {
   const router = useRouter();
-  const { addSessionFromServer } = useInterviewStore();
+  const { addSessionFromServer, resumes, currentResumeId } = useInterviewStore();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,15 +58,19 @@ export default function MockInterviewPage() {
     setCreating(true);
     setError(null);
     try {
+      // 简历 id 现在来自数据库（数字），可以直接关联到面试
+      const resume =
+        resumes.find((r) => r.id === currentResumeId) ?? resumes[0];
+      const resumeId =
+        resume && /^\d+$/.test(resume.id) ? Number(resume.id) : undefined;
+
       const response = await fetch("/api/interview/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "tech",
           difficulty: "mid",
-          // 暂时不传 resumeId：
-          // 前端简历还在 localStorage，id 是 uuid；
-          // 数据库 Resume.id 是自增 Int，两边对不上，传过去会变成 NaN。
+          resumeId,
         }),
       });
 
