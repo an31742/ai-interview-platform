@@ -4,40 +4,51 @@
  * 将简历内容向量化存储，面试时检索相关段落作为上下文增强。
  * 让 AI 面试官能精确引用简历细节追问，而不是笼统提问。
  *
- * 使用已有的 ChromaDB / MemoryStore 基础设施。
+ * 使用已有的 ChromaDB / 本地文件向量库基础设施。
  */
 
 import { createEmbeddings } from "@/lib/rag/embeddings";
 import { createVectorStore } from "@/lib/rag/vector-store";
 import { splitDocument } from "@/lib/rag/text-splitter";
-import type { EmbeddingModel } from "@/types/rag";
-import type { Resume } from "@/types/interview";
+import type {
+  ResumeAnalysis,
+  ResumeParsed,
+} from "@/types/interview";
 
 const COLLECTION_NAME = "interview_resume";
+const TOP_K = 3;
+
+/** 可索引的简历（数据库记录、前端 Resume 都能直接传进来） */
+export interface IndexableResume {
+  id: string | number;
+  fileName: string;
+  rawText?: string | null;
+  parsed?: ResumeParsed | null;
+  analysis?: ResumeAnalysis | null;
+}
 
 /**
  * 将简历内容索引到向量库
  * 上传简历后调用，将简历文本分段+向量化存储
  */
-export async function indexResumeToRag(resume: Resume): Promise<void> {
-  if (!resume.rawText && !resume.parsed) return;
+export async function indexResumeToRag(resume: IndexableResume): Promise<void> {
+  const indexText = buildIndexText(resume);
+  if (!indexText.trim()) return;
+
+  const resumeId = String(resume.id);
 
   try {
-    // 构建索引文本（优先使用结构化数据，更干净）
-    const indexText = buildIndexText(resume);
-    if (!indexText.trim()) return;
-
-    const provider = (process.env.RAG_EMBEDDING_PROVIDER || "openai") as EmbeddingModel;
-    const embeddings = await createEmbeddings(provider);
+    const embeddings = await createEmbeddings();
     const vectorStore = await createVectorStore(embeddings, COLLECTION_NAME);
 
-    // 分段
+    // 重新索引同一份简历时，先清掉旧切片，避免重复/过期内容
+    await vectorStore.deleteByMetadata({ resumeId });
+
     const chunks = await splitDocument(indexText, {
       filename: resume.fileName,
-      resumeId: resume.id,
+      resumeId,
     });
 
-    // 向量化存储
     await vectorStore.addDocuments(chunks);
   } catch (err) {
     console.warn("[rag-context] 索引失败（非致命）:", err);
@@ -46,27 +57,54 @@ export async function indexResumeToRag(resume: Resume): Promise<void> {
 }
 
 /**
+ * 删除某份简历在向量库里的全部切片（删除简历时调用）
+ */
+export async function removeResumeFromRag(
+  resumeId: string | number
+): Promise<void> {
+  try {
+    const embeddings = await createEmbeddings();
+    const vectorStore = await createVectorStore(embeddings, COLLECTION_NAME);
+    await vectorStore.deleteByMetadata({ resumeId: String(resumeId) });
+  } catch (err) {
+    console.warn("[rag-context] 清理索引失败（非致命）:", err);
+  }
+}
+
+/**
  * 为面试检索相关简历上下文
  * 根据当前对话提取关键词，检索最相关的简历段落
  */
 export async function retrieveResumeContext(
-  resumeId: string,
+  resumeId: string | number,
   query?: string
 ): Promise<string> {
+  const searchQuery = query?.trim();
+  // 没有查询词就没有检索意义（用 resumeId 当查询词是无效 embedding）
+  if (!searchQuery) return "";
+
   try {
-    const provider = (process.env.RAG_EMBEDDING_PROVIDER || "openai") as EmbeddingModel;
-    const embeddings = await createEmbeddings(provider);
+    const embeddings = await createEmbeddings();
     const vectorStore = await createVectorStore(embeddings, COLLECTION_NAME);
 
-    // 使用简历ID或关键词检索
-    const searchQuery = query || resumeId;
-    const results = await vectorStore.similaritySearch(searchQuery, 3);
+    // 只在这份简历的切片里检索，避免串到别人的简历
+    const filter = { resumeId: String(resumeId) };
+    if ((await vectorStore.count(filter)) === 0) return "";
+
+    const results = await vectorStore.similaritySearch(
+      searchQuery,
+      TOP_K,
+      filter
+    );
 
     if (results.length === 0) return "";
 
     // 组合检索结果
     return results
-      .map((r, i) => `[相关经历 ${i + 1}（相关度 ${Math.round(r.score * 100)}%）]\n${r.pageContent}`)
+      .map(
+        (r, i) =>
+          `[相关经历 ${i + 1}（相关度 ${Math.round(r.score * 100)}%）]\n${r.pageContent}`
+      )
       .join("\n\n");
   } catch {
     return "";
@@ -76,7 +114,7 @@ export async function retrieveResumeContext(
 /**
  * 从简历构建索引文本
  */
-function buildIndexText(resume: Resume): string {
+function buildIndexText(resume: IndexableResume): string {
   const parts: string[] = [];
 
   if (resume.rawText) {

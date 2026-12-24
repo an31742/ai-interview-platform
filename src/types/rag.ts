@@ -31,7 +31,7 @@ export interface RagQueryResponse {
 }
 
 /** Embedding 模型类型 */
-export type EmbeddingModel = "openai" | "bge";
+export type EmbeddingModel = "openai" | "bge" | "local";
 
 /** Embedding 模型配置 */
 export interface EmbeddingConfig {
@@ -54,6 +54,12 @@ export const EMBEDDING_MODELS: EmbeddingConfig[] = [
     modelName: "BAAI/bge-base-zh-v1.5",
     dimension: 768,
     description: "开源中文嵌入模型，本地运行免费",
+  },
+  {
+    provider: "local",
+    modelName: "local-hash-768",
+    dimension: 768,
+    description: "本地哈希向量，零依赖零成本，无 API Key 时兜底（语义能力较弱）",
   },
 ];
 

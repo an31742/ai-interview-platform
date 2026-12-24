@@ -7,6 +7,10 @@
 
 import { parsePdf } from "@/lib/interview/utils/pdf-parser";
 import { analyzeResume } from "@/lib/interview/agents/resume-analyzer";
+import {
+  indexResumeToRag,
+  removeResumeFromRag,
+} from "@/lib/interview/services/rag-context";
 import { resumeRepository } from "@/database/repositories/resume.repository"
 import { BusinessError } from "@/database/services/user.service";
 
@@ -43,6 +47,15 @@ export const resumeService = {
       analysis,
     });
 
+    // ④ 建立 RAG 索引（面试时据此检索简历细节；失败不影响上传结果）
+    await indexResumeToRag({
+      id: resume.id,
+      fileName: file.name,
+      rawText: pdfResult.text,
+      parsed,
+      analysis,
+    });
+
     return resume;
   },
 
@@ -76,6 +89,11 @@ export const resumeService = {
     // 先做权限检查，查不到直接抛错
     await this.getResumeById(resumeId, userId);
 
-    return resumeRepository.delete(resumeId);
+    const deleted = await resumeRepository.delete(resumeId);
+
+    // 数据库删掉后，向量库里的切片也要一起清掉，避免检索到已删除的简历
+    await removeResumeFromRag(resumeId);
+
+    return deleted;
   },
 };

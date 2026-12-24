@@ -20,7 +20,6 @@ import { NextRequest } from "next/server";
 import { createEmbeddings } from "@/lib/rag/embeddings";
 import { createVectorStore } from "@/lib/rag/vector-store";
 import { ragQueryStream } from "@/lib/rag/rag-chain";
-import type { EmbeddingModel } from "@/types/rag";
 
 export async function POST(request: NextRequest) {
   try {
@@ -34,9 +33,7 @@ export async function POST(request: NextRequest) {
     const topK = Math.min(Math.max(Number(body.topK) || 3, 1), 10);
 
     // 2. 初始化向量存储
-    const embeddingProvider =
-      (process.env.RAG_EMBEDDING_PROVIDER as EmbeddingModel) || "openai";
-    const embeddings = await createEmbeddings(embeddingProvider);
+    const embeddings = await createEmbeddings();
     const vectorStore = await createVectorStore(embeddings, "rag_knowledge");
 
     // 3. 构建 SSE 流

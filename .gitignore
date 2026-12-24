@@ -40,4 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# local RAG data (persisted vectors)
+/.rag-data/
+
 /src/generated/prisma
