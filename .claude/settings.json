@@ -8,7 +8,12 @@
       "Bash(echo \"=== tsc exit: $? ===\")",
       "Bash(npx eslint *)",
       "Bash(echo \"=== eslint exit: $? ===\")",
-      "Bash(pkill -f \"next dev\"; sleep 1; rm -f /tmp/dev*.log /tmp/nextdev*.log /tmp/next-panic*.log 2>/dev/null *)"
+      "Bash(pkill -f \"next dev\"; sleep 1; rm -f /tmp/dev*.log /tmp/nextdev*.log /tmp/next-panic*.log 2>/dev/null *)",
+      "Bash(/Applications/Postgres.app/Contents/Versions/latest/bin/psql -U maxiangan -l)",
+      "Bash(rm -f probe_nodb.db)",
+      "Bash(sqlite3 /tmp/probe_nodb.db \"select * from User;\")",
+      "Bash(echo \"   ↑ 退出码: $?\")",
+      "Bash(/Applications/Postgres.app/Contents/Versions/latest/bin/psql -U maxiangan -d does_not_exist -c 'select 1;')"
     ],
     "additionalDirectories": [
       "/tmp"
